@@ -8,3 +8,15 @@ bats = "1.14.0"
 # Docker Hub
 # **********************
 DOCKER_USERNAME = "supergarotinho"
+
+[tasks.build]
+description = "Monta a imagem supergarotinho/pricebuddy:latest a partir de um branch do fork (mise run build <branch>)"
+run = "bash ./pricebuddy-image.sh build"
+
+[tasks.deploy]
+description = "Monta a imagem e publica no Docker Hub (mise run deploy <branch>)"
+run = "bash ./pricebuddy-image.sh deploy"
+
+[tasks.lint]
+description = "Roda o shellcheck nos scripts shell do repo"
+run = "find . -type f -name '*.sh' -not -path './.git/*' -exec shellcheck {} +"
