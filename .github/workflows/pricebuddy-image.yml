@@ -1,0 +1,136 @@
+name: Pricebuddy image
+
+# Monta a imagem do pricebuddy a partir de um branch do fork
+# supergarotinho/pricebuddy e publica no Docker Hub como
+# supergarotinho/pricebuddy:latest.
+#
+# Equivalente no CI do pricebuddy-image.sh, com uma diferenca: aqui a senha vem
+# do GitHub (Settings > Secrets and variables > Actions) e nao do fnox, porque a
+# chave age nao existe no runner. O usuario do Docker Hub ja esta no mise.toml
+# (secao [env]), entao ele e lido de la.
+#
+# Secrets necessarios:
+#   DOCKER_PASSWORD  senha/token do Docker Hub
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch de supergarotinho/pricebuddy usado para montar a imagem"
+        required: true
+        type: string
+      deploy:
+        description: "Publicar a imagem no Docker Hub (desmarque para so validar o build)"
+        required: false
+        type: boolean
+        default: true
+      multi_arch:
+        description: "Montar para amd64 e arm64 (usa emulacao QEMU, bem mais lento)"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Evita duas execucoes publicando a mesma tag ao mesmo tempo.
+concurrency:
+  group: pricebuddy-image
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPO: supergarotinho/pricebuddy
+  IMAGE: supergarotinho/pricebuddy:latest
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Conferir o branch
+        run: |
+          set -euo pipefail
+          branches="$(git ls-remote --heads "https://github.com/${SOURCE_REPO}.git" |
+            awk '{ sub("refs/heads/", "", $2); print $2 }')"
+          echo "Branches disponiveis em ${SOURCE_REPO}:"
+          printf '%s\n' "${branches}" | sed 's/^/  /'
+          if ! grep -Fxq -- "${{ inputs.branch }}" <<<"${branches}"; then
+            echo "::error::branch ${{ inputs.branch }} nao existe em ${SOURCE_REPO}"
+            exit 1
+          fi
+
+      - name: Copiar o branch
+        uses: actions/checkout@v7
+        with:
+          repository: supergarotinho/pricebuddy
+          ref: ${{ inputs.branch }}
+          path: source
+          fetch-depth: 1
+
+      - name: Copiar o mise.toml
+        # O usuario do Docker Hub vem do mise.toml deste repo, a mesma variavel
+        # que o pricebuddy-image.sh usa localmente.
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.ref }}
+          path: helper
+
+      - name: Exportar o DOCKER_USERNAME
+        run: |
+          set -euo pipefail
+          username="$(awk -F'"' '/^[[:space:]]*DOCKER_USERNAME[[:space:]]*=/{print $2; exit}' helper/mise.toml)"
+          if [[ -z "${username}" ]]; then
+            echo "::error::DOCKER_USERNAME nao encontrado no mise.toml"
+            exit 1
+          fi
+          echo "DOCKER_USERNAME=${username}" >>"${GITHUB_ENV}"
+          echo "Docker Hub: ${username}"
+
+      - name: Escrever o arquivo VERSION
+        # O pricebuddy usa o VERSION para saber qual versao esta rodando. O
+        # build oficial do pricebuddy faz o mesmo antes de montar a imagem.
+        run: printf '%s\n' '${{ inputs.branch }}' >source/VERSION
+
+      - name: Set up QEMU
+        if: inputs.multi_arch
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login no Docker Hub
+        if: inputs.deploy
+        uses: docker/login-action@v4
+        with:
+          username: ${{ env.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Montar e publicar
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ./source
+          file: ./source/docker/php.dockerfile
+          platforms: ${{ inputs.multi_arch && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          push: ${{ inputs.deploy }}
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            APP_VERSION=${{ inputs.branch }}
+          cache-from: type=gha
+          cache-to: type=gha
+
+      - name: Resumo
+        if: always()
+        run: |
+          {
+            echo "### Pricebuddy image"
+            echo ""
+            echo "- Branch: \`${{ inputs.branch }}\`"
+            echo "- Imagem: \`${IMAGE}\`"
+            echo "- Usuario: \`${DOCKER_USERNAME:-nao lido}\`"
+            echo "- Publicada: ${{ inputs.deploy && 'sim' || 'nao (build de teste)' }}"
+            echo "- Plataformas: ${{ inputs.multi_arch && 'linux/amd64,linux/arm64' || 'linux/amd64' }}"
+            echo "- Digest: \`${{ steps.build.outputs.digest }}\`"
+          } >>"${GITHUB_STEP_SUMMARY}"

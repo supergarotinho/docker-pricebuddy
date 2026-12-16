@@ -40,7 +40,6 @@ DOCKERFILE="${DOCKERFILE:-docker/php.dockerfile}"
 # suite de testes rode o script de forma isolada.
 GIT_BIN="${GIT_BIN:-git}"
 DOCKER_BIN="${DOCKER_BIN:-docker}"
-FNOX_BIN="${FNOX_BIN:-fnox}"
 
 # Pasta de trabalho onde o branch e clonado. Fica em /tmp e e apagada no fim.
 WORK_DIR=""
@@ -146,7 +145,7 @@ publish_image() {
 # Chama o proprio script dentro do "fnox exec" para fazer o login e o push.
 # O fnox le o fnox.toml da pasta atual, entao o comando roda na raiz do repo.
 publish() {
-	(cd "${SCRIPT_DIR}" && "${FNOX_BIN}" exec -- "${SCRIPT_PATH}" --publish-image)
+	(cd "${SCRIPT_DIR}" && bash "${SCRIPT_PATH}" --publish-image)
 }
 
 main() {

@@ -15,7 +15,7 @@ run = "bash ./pricebuddy-image.sh build"
 
 [tasks.deploy]
 description = "Monta a imagem e publica no Docker Hub (mise run deploy <branch>)"
-run = "bash ./pricebuddy-image.sh deploy"
+run = "fnox exec -- bash ./pricebuddy-image.sh deploy"
 
 [tasks.lint]
 description = "Roda o shellcheck nos scripts shell do repo"
