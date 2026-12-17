@@ -66,6 +66,24 @@ fnox provider test age
 - `mise` (as tools `fnox`, `shellcheck` e `bats` sao instaladas pelo `mise.toml`)
 - `fnox` com a identidade age configurada
 
+## Enabling squid locally
+
+```bash
+cd squid
+./create-user.sh bella
+```
+
+# Use squid
+
+```bash
+export {http,https}_proxy="http://<IP>:3128"
+export {HTTP,HTTPS}_PROXY="http://<IP>:3128"
+
+# unset
+unset {http,https}_proxy
+unset {HTTP,HTTPS}_PROXY
+```
+
 ## Tarefas
 
 * Lojas testadas

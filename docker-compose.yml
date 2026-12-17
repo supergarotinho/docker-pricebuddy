@@ -1,0 +1,23 @@
+services:
+  squid:
+    image: ubuntu/squid:latest
+    container_name: squid-proxy
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "3128:3128"
+    volumes:
+      - ./squid/config_no_auth.conf:/etc/squid/squid.conf
+      # - ./squid/config.conf:/etc/squid/squid.conf
+      # - ./squid/passwd:/etc/squid/passwd
+      # Persist cache data
+      - squid_cache:/var/spool/squid
+      # Persist logs
+      - squid_logs:/var/log/squid
+    restart: unless-stopped
+
+volumes:
+  squid_cache:
+  squid_logs:
