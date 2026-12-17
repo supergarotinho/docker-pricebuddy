@@ -70,6 +70,13 @@ fnox provider test age
 
 * Lojas testadas
   * [Ok] Kabum
+  * [Ok] Drogasil
+  * [Ok] Livestore
+  * [Ok] Gigantec - falta testar um produto
+  * Testar renner amanhã
+  * Corrigir as lojas com problema junto com proxy residencial
+  * Fazer rebase das alterações e deixar os testes passando se executado sem acesso a um proxy residencial
+  * Tentar jogar um pull request
 
 | Loja | URL de teste |
 |---|---|
