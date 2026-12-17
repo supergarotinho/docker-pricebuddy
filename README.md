@@ -85,3 +85,9 @@ fnox provider test age
 | Smart Info Store | `https://www.smartinfostore.com.br/placa-de-video-leadertech-rx580-8gb-gddr5-256-bits-pv-lt-rx580-8g-d5` |
 | Gigantec | `https://www.gigantec.com.br/` |
 | Pichau | `https://www.pichau.com.br/computador-pichau-gamer-orpheus-...-45808` |
+| Cia PC | `https://www.ciapc.com.br/placas-de-video/geforce/gpu-pcyes-rtx-2060-super-8gb-...` |
+| Glacon | `https://glacon.com.br/produto/monitor-samsung-essential-s3-27-full-hd-ips-120hz-.../` |
+| Aeroluz | `https://www.aeroluz.com.br/produto/water-cooler-redragon-ccw-3015r-360mm-...-3249` |
+| Lojas Renner | `https://www.lojasrenner.com.br/p/batom-liquido-longa-duracao-maybelline-.../A-547288853-....br.lr` |
+| Shopee BR | `https://shopee.com.br/Mochila-com-Corda%C3%A3o-Leve-e-Grande-...-i.1512212414.20998319133` |
+| AliExpress BR | `https://pt.aliexpress.com/item/1005008187017898.html` |
