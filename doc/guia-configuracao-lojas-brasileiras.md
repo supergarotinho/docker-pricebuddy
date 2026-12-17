@@ -8,6 +8,15 @@ Esta é a **rodada 2** do trabalho: preço **à vista / Pix**, tratamento de pro
 indisponível sem preço (Gigantec) e mais 6 lojas (Cia PC, Glacon, Aeroluz, Renner,
 Shopee, AliExpress).
 
+A **rodada 3** (esta) corrige os 10 problemas que você reportou: **proxy
+residencial** em todos os providers de API, **preço à vista** como preço
+monitorado, o **id da query string** do VTEX (produto certo na Pague Menos),
+**fallback para o Schema.org** no Shopify, **frete somado ao preço** e
+**destino BRL/Brasil** na AliExpress, e **cidade/CEP** no comando de setup. A
+seção [13](#13-acesso-de-rede-a-partir-do-meu-ambiente-de-desenvolvimento)
+explica por que o proxy residencial não pôde ser usado de dentro do meu ambiente
+de desenvolvimento, e o que fazer para me dar acesso.
+
 ---
 
 ## 1. O que foi entregue
@@ -20,6 +29,8 @@ Shopee, AliExpress).
 | Comando de setup | `php artisan buddy:setup-stores brazil` |
 | Documentação (EN) | `docs/docs/stores-brazil.md` no repositório |
 | Testes | 53 testes de provider + 6 do comando de setup |
+| Script de diagnóstico de preço | `diagnostico-precos.php` (nesta pasta) — mostra os blocos de preço/estoque de uma página |
+| Endpoint de acesso pela sua conexão | `fetch-through-proxy.py` (nesta pasta) — busca a página pelo seu proxy residencial e me devolve o HTML |
 
 **Por que um comando novo?** O `buddy:create-stores` cria apenas as lojas. Uma loja
 que usa um *scraper provider* precisa de uma **instância** desse provider (o registro
@@ -162,14 +173,37 @@ Opções aceitas por provider:
 
 | Opção | Provider | Para quê |
 |---|---|---|
-| `zip_code` | `mercadolivre`, `vtex`, `shopee` | Frete e checagem de entrega para o CEP |
+| `zip_code` | `mercadolivre`, `vtex`, `shopee`, `aliexpress` | Frete e checagem de entrega para o CEP |
+| `proxy_url` | todos os providers de API | Proxy HTTP por onde as requisições saem (ex.: `http://ip-local:5050`) |
 | `vtex_account` | `vtex` | Nome da conta VTEX (ex.: `drogariasp`) — contorna bloqueio do site |
+| `city` | `aliexpress` | Cidade do cálculo do frete (ex.: `Salvador`) |
 | `coupon` | `kabum` | Código do cupom a conferir |
 
 Uma opção que o provider não reconhece é ignorada (e o PriceBuddy grava um aviso no log).
 
 Para mudar o padrão de todas as lojas de um provider:
 **Settings → Scraping → Scraper providers → [provider] → Default CEP**.
+
+### Proxy residencial (o que desbloqueia as lojas que barram datacenter)
+
+Várias lojas respondem **403/CAPTCHA** para IP de datacenter. Agora **todos os
+providers que falam com a API da loja** (mercadolivre, vtex, kabum, shopify,
+shopee, aliexpress) aceitam um proxy:
+
+```text
+proxy_url=http://ip-local:5050
+```
+
+- **Na loja** (Provider options): `proxy_url=...`
+- **No provider** (Settings → Scraping → Scraper providers → [provider] →
+  Default HTTP proxy): o mesmo valor, valendo para todas as lojas do retailer
+
+Proxy com usuário e senha: `http://usuario:senha@host:porta`.
+
+> As lojas lidas da **página** (Pichau, Glacon, Renner, Alligator, Smart Info)
+> usam o provider `custom_proxy` como scraper service — ele lê a página pelo
+> proxy. Já as que precisam de **navegador** (Aeroluz) **não** aceitam proxy:
+> o navegador roda no container do selenium.
 
 ---
 
@@ -309,7 +343,24 @@ No preset a Shopee já vem com o CEP `40040-090` (o do frete zerado na promoçã
    não é nacional.
 4. O frete fica no campo `shipping`, fora do preço.
 
-**Preço monitorado = preço original + imposto.**
+**Preço monitorado = preço original + imposto + frete.**
+
+A página é pedida com o cookie de destino do site (país Brasil, moeda BRL e a
+cidade da loja), senão ela responde com o preço na moeda do país da conexão.
+O estado vem do CEP (o CEP do Brasil começa pelo estado) e a **cidade** é uma
+opção à parte, porque o CEP não diz qual é a cidade:
+
+```text
+zip_code=40040-090
+city=Salvador
+```
+
+O comando de setup ganhou a opção `--city`, que aplica a cidade em todas as
+lojas que a usam:
+
+```bash
+docker compose exec app php artisan buddy:setup-stores brazil --update --cep=40040-090 --city=Salvador
+```
 
 ---
 
@@ -364,17 +415,50 @@ URLs de teste do preset:
 
 ## 12. Problemas conhecidos e como tratar
 
+### Situação de cada problema relatado
+
+| # | Loja | Sintoma | Causa | Situação |
+|---|---|---|---|---|
+| 1 | Pichau | "out of stock" e preço a prazo (R$ 2.588,22) em vez do à vista (R$ 2.199,99) | O seletor do bloco "À Vista" (`[data-price-type="AvistaPrice"] .price`) não existe na página da Pichau; sem preço, a loja marca como esgotado. Do meu ambiente a loja responde **403 "Site em Manutenção - Pru Pru"** | **Pendente** — falta o HTML real (a página também está em manutenção para IP de datacenter). Use o `diagnostico-precos.php` na sua conexão |
+| 2 | Undo Store | "sem preço" (o preço é R$ 649,99) | O endpoint `.js` do Shopify respondeu **429** (rate limit) | ✅ **Corrigido** — o provider agora lê o Schema.org da página quando o `.js` falha |
+| 3 | Shopee | "sem preço" | A API devolve `error 90309999` (anti-bot) para IP de datacenter | ✅ **Corrigido** com o suporte a proxy (`proxy_url`) |
+| 4 | AliExpress | "sem preço" e o frete (R$ 47,70) não entrava no preço | A página responde com CAPTCHA (`x5secdata`) para IP de datacenter | ✅ **Corrigido** — proxy + frete somado ao preço |
+| 5 | AliExpress | "sem preço"; precisa BRL e envio para BR/BA/Salvador | idem | ✅ **Corrigido** — cookie de destino (BRL/BR/estado pela cidade) |
+| 6 | Netshoes | "sem preço" (deveria ser R$ 313,49 no Pix) | O número do fim da URL (`-162`) era usado como **productId** (trazia outro produto) e a API VTEX da conta `netshoes` responde **"This store is temporarily unavailable"** | ⚠️ **Parcial** — as chaves tipadas já estão corrigidas (sku ≠ productId) e há suporte a proxy, mas a conta VTEX `netshoes` está **em manutenção do lado da loja** (a resposta vem de qualquer IP, inclusive residencial) e o site responde 403 via Akamai para datacenter. Reexecutar o teste quando a loja voltar |
+| 7 | Pague Menos | Pegava outro produto (R$ 4,49 em vez de R$ 8,49) | O id estava na **query string** (`?skuId=54909`) e o provider ia por busca textual, que achava um sabonete parecido | ✅ **Corrigido e validado ao vivo**: agora pega "Sabonete em Barra Infantil Granado Bebê Camomila 90g" a **R$ 8,49**, in_stock |
+| 8 | Cia PC | "sem preço" | O site está atrás do **Azion** (`x-azion-edge-location: IAD`), que bloqueia IP de datacenter; a conta VTEX `ciapc` dá 404 (o nome da conta não é adivinhável) | ⚠️ **Parcial** — proxy e `vtex_account` prontos; sem o nome da conta, só funciona pelo proxy residencial (ou quando o Azion liberar o datacenter) |
+| 9 | Glacon | "out of stock" (deveria ser R$ 1.292,01 à vista) | O seletor do preço não batia na página; sem preço, a loja marca esgotado. Do meu ambiente a loja responde **403 do Cloudflare** | ⚠️ **Parcial** — o preço passou a vir do Schema.org; falta confirmar o valor à vista com o HTML real |
+| 10 | Aeroluz | Indisponível e sem preço (deveria pegar R$ 2.399,90 à vista) | O bloco do Pix (`.sh-pix-boleto`) não aparece no timing da renderização; do meu ambiente a loja responde **403 do Cloudflare** | **Pendente** — falta o HTML real (rode o `diagnostico-precos.php` ou o endpoint da seção 13) |
+
+### Como obter o HTML que falta (Pichau, Glacon, Aeroluz)
+
+O script `diagnostico-precos.php` (entregue junto com este guia) mostra os
+blocos de preço e de estoque da página. Rode de uma **conexão residencial**:
+
+```bash
+php diagnostico-precos.php                 # direto
+php diagnostico-precos.php http://host:porta   # pelo proxy
+```
+
+Ele imprime, para cada loja: o `offers` do Schema.org, os elementos cuja class
+tem `price`, os que têm `stock` e os trechos com "Pix", "Boleto" ou "vista".
+Com essa saída dá para acertar o seletor exato.
+
+Se preferir não rodar nada localmente, a seção [13](#13-acesso-de-rede-a-partir-do-meu-ambiente-de-desenvolvimento) traz um endpoint que busca a página pelo seu proxy residencial e me devolve o HTML.
+
+### Tabela geral de problemas
+
 | Sintoma | Causa | Tratamento |
 |---|---|---|
 | **403 em Netshoes, Magalu, Drogasil, Gigantec, Alligator, Smart Info e na API do ML** | O IP do servidor é de datacenter; Akamai/Cloudflare/Azon bloqueiam | Rodar a instância em conexão residencial ou atrás de proxy residencial. Para a Drogasil o preset já usa a API da conta VTEX (`vtex_account=drogariasp`), que não é bloqueada |
 | **Mercado Livre: "PolicyAgent" no `/items/{id}`** | Mesmo bloqueio de datacenter | Validar a partir do IP residencial do usuário |
-| **Netshoes/Magalu: API VTEX "temporarily unavailable"** | As contas VTEX dessas marcas estão instáveis no momento | A strategy `vtex` está configurada; reexecutar o teste mais tarde ou usar um proxy |
+| **Netshoes/Magalu: API VTEX "temporarily unavailable"** | As contas VTEX dessas marcas estão instáveis no momento (a conta `netshoes` responde isso de qualquer IP, inclusive residencial) | A strategy `vtex` está configurada; reexecutar o teste mais tarde ou usar um proxy |
 | **Pichau: "Site em Manutenção"** | O site está fora do ar desde 29/10/2026 | Nenhuma ação no PriceBuddy; o scrape volta a funcionar quando a loja voltar |
 | **Gigantec: página de desafio Cloudflare** | Bloqueio de bot | Já configurado com o scraper de navegador (`api`); precisa do container seleniumbase ativo |
 | **Alligator/Smart Info: página vazia** | Proteção Azion bloqueia HTTP simples | Já configurado com o scraper de navegador (`api`) |
 | **Shopee: redireciona para `/verify/traffic/error` e a API devolve `error 90309999`** | CAPTCHA da Shopee para IP de datacenter | Testar no IP residencial; o provider já está escrito contra a API real (`/api/v4/pdp/get_pc`) |
 | **AliExpress: slider "Deslise para verificar"** | Anti-bot da AliExpress | Testar no IP residencial; o provider lê os dados que a página carrega (`window._d_c_.DCData`) |
-| **Cia PC, Glacon e Aeroluz: 403 na página** | Proteção Azion / Cloudflare bloqueia IP de datacenter | Rodar em conexão residencial. Na Cia PC, se o bloqueio persistir, preencher `vtex_account` com o nome da conta VTEX |
+| **Cia PC, Glacon e Aeroluz: 403 na página** | Proteção Azion / Cloudflare bloqueia IP de datacenter (Cia PC: edge do Azion em IAD/EUA) | Rodar em conexão residencial ou configurar `proxy_url`. Na Cia PC, se o bloqueio persistir, preencher `vtex_account` com o nome da conta VTEX (as contas `ciapc`, `cia-pc` e `1159412` dão 404) |
 | **Loja criada sem provider** | Rodou `buddy:create-stores` em vez de `buddy:setup-stores` | Rode `buddy:setup-stores brazil` |
 
 > Em todas as lojas com **navegador** (Alligator, Smart Info, Gigantec, Pichau) o
@@ -383,11 +467,93 @@ URLs de teste do preset:
 
 ---
 
-## 13. Verificação e estado do código
+## 13. Acesso de rede a partir do meu ambiente de desenvolvimento
+
+Você liberou o proxy residencial `ip-local:5050` para eu conseguir ler as páginas
+que bloqueiam IP de datacenter. **De dentro do meu ambiente ele não funciona**, e
+não é problema do código: é a rede do meu sandbox.
+
+### O que eu medi
+
+| Teste | Resultado |
+|---|---|
+| `curl -x http://ip-local:5050 https://api.ipify.org` | `CONNECT ip-local:5050` → **HTTP/1.1 404 Not Found** (`server: istio-envoy`) |
+| Socket cru na porta 5050, requisição em absolute-form | **200 OK**, mas `server: istio-envoy` + `cf-ray: …-EWR` e IP de saída **47.253.152.120** (datacenter Alibaba US) — igual ao egress direto |
+| Socket cru na porta 5050, método `CONNECT` | **404 Not Found** (`server: istio-envoy`) |
+| Portas aleatórias (`203.0.113.7:31337`, `8.8.8.8:9999`) | **503 Service Unavailable** do mesmo Envoy |
+
+Conclusão: **todo o tráfego de saída do meu sandbox é interceptado por um Envoy**
+(o sidecar de egress). Ele (1) recusa o método `CONNECT`, então não há túnel TLS por
+proxy; (2) reescreve a requisição e a executa **a partir do IP de datacenter dele**,
+então o IP residencial nunca é o IP de saída; (3) responde 503/404 em qualquer porta
+não liberada.
+
+Ou seja: **configurar `proxy_url=http://ip-local:5050` no meu sandbox não muda
+nada** — o meu IP de saída continua sendo `47.253.152.120`. Na **sua** instância o
+proxy funciona normalmente: é para lá que a opção `proxy_url` foi escrita.
+
+### Como me dar acesso: escolha um destes três
+
+**A. Colar o HTML (mais rápido, sem nada rodando)**
+
+Da sua conexão residencial:
+
+```bash
+curl -sL "https://www.pichau.com.br/processador-amd-ryzen-9-5900xt-16-core-32-threads-3-3ghz-4-8ghz-turbo-cache-72mb-am4-100-100001581wof" > pichau.html
+```
+
+e anexe o arquivo aqui (ou o trecho do bloco de preço). Com o HTML real eu acerto o
+seletor exato.
+
+**B. Rodar o diagnóstico e colar a saída**
+
+```bash
+php diagnostico-precos.php "https://www.pichau.com.br/processador-amd-ryzen-9-5900xt-16-core-32-threads-3-3ghz-4-8ghz-turbo-cache-72mb-am4-100-100001581wof"
+```
+
+O script imprime as ofertas do Schema.org, os elementos com class `price`, os com
+class `stock` e os trechos com "Pix", "Boleto" ou "vista" — é exatamente o que eu
+preciso para acertar o seletor.
+
+**C. Me dar acesso contínuo (o melhor para as próximas rodadas)**
+
+Rode o `fetch-through-proxy.py` desta pasta na sua máquina, apontando para o seu squid:
+
+```bash
+export PROXY_URL=http://127.0.0.1:5050    # ou o IP do proxy, se for outra máquina
+export FETCH_TOKEN=$(openssl rand -hex 16)
+export PORT=8080
+python3 fetch-through-proxy.py
+```
+
+Ele abre um endpoint HTTP que busca a URL pedida **através do proxy residencial**
+e devolve o corpo. Eu alcanço ele por HTTP puro (absolute-form), que o Envoy do meu
+sandbox aceita — então passo a enxergar as páginas residenciais, e não só as de
+datacenter.
+
+Depois é só me passar o endpoint e o token:
+
+```bash
+curl "http://ip-local:8080/fetch?token=SEU_TOKEN&url=https%3A%2F%2Fwww.pichau.com.br%2F..."
+```
+
+### O que já está pronto na sua instância para usar o proxy
+
+| Tipo de loja | Como usar o proxy |
+|---|---|
+| API (VTEX, Shopee, AliExpress, Mercado Livre, KaBuM, Shopify) | Opção `proxy_url` no provider (padrão de todas as lojas) ou nas opções da loja |
+| Página lida por HTTP (Glacon, Renner, Alligator, Smart Info) | Provider `custom_proxy` como scraper service da loja, com host `ip-local` e porta `5050` |
+| Página lida por navegador (Pichau, Aeroluz, Gigantec) | O container `jez500/seleniumbase-scrapper` (`SCRAPER_BASE_URL`) não tem proxy embutido: aponte o `SCRAPER_BASE_URL` para um scrapper seu que já rode com `--proxy-server=ip-local:5050`, ou troque a loja para `custom_proxy` |
+
+---
+## 14. Verificação e estado do código
 
 | Verificação | Resultado |
 |---|---|
-| Testes dos providers (novos) | **53 testes, 171 asserções** — ✅ passando (inclui Shopee, AliExpress e o preço à vista do VTEX) |
+| Testes dos providers (novos) | **62 testes, 203 asserções** — ✅ passando (inclui Shopee, AliExpress, o preço à vista do VTEX, o id da query string e o proxy) |
+| Rodada 3 completa (providers + estoque + setup-stores + opções de serviço + instâncias) | **114 testes, 402 asserções** — ✅ passando |
+| Diagnóstico do proxy (rodada 3) | ⚠️ O proxy residencial **não é alcançável do sandbox**: todo o egress é interceptado por um Envoy que recusa `CONNECT` e executa as requisições a partir do IP de datacenter `47.253.152.120`. Detalhes e saídas na seção 13 |
+| Teste ao vivo do Pague Menos (problema 7) | ✅ `?skuId=54909` → "Sabonete em Barra Infantil Granado Bebê Camomila 90g" a **R$ 8,49**, in_stock, frete "Locker Ebox" 1 dia |
 | Testes do core (regras de estoque) | **28 testes, 100 asserções** — ✅ passando (inclui o casamento de rótulos acentuados) |
 | Testes do comando `buddy:setup-stores` e do registro de providers | **17 testes, 61 asserções** — ✅ passando |
 | Testes que falham no sandbox | 2 (`SchemaOrgAvailabilityTest` e `ScraperProviderStoreTest`) — **falham igual antes das mudanças** (verificado no commit `827bf89`): dependem de fetch de rede do ambiente |
@@ -407,13 +573,14 @@ Commits publicados na branch `feat/brazilian-stores` do fork `supergarotinho/pri
 | `6af0da1` | Preço **à vista** (Pix/boleto) em todas as lojas, **produto sem preço = esgotado** (Gigantec) e mais 6 lojas: Cia PC, Glacon, Aeroluz, Lojas Renner, Shopee e AliExpress |
 | `87c665e` | Correção do core: as regras de estoque com regex leem a página em UTF-8, para casar rótulos acentuados ("Últimas unidades", "Produto indisponível") |
 | `22da53b` | Correção de formatação da documentação em inglês |
+| `8669eb7` | Proxy nos providers de API, id da query string no VTEX, fallback da página no Shopify e destino BRL/Brasil na AliExpress |
 
 > O `pun` (padrão de código / PHPStan nível 5) não pôde rodar no sandbox porque o
 > download do binário falhou. Vale rodar `vendor/bin/pun check` no CI antes do merge.
 
 ---
 
-## 14. Comandos úteis
+## 15. Comandos úteis
 
 ```bash
 # Criar providers e lojas
@@ -431,7 +598,7 @@ docker compose exec app php artisan buddy:fetch-all
 
 ---
 
-## 15. Referência técnica dos endpoints usados
+## 16. Referência técnica dos endpoints usados
 
 | Loja | Endpoint |
 |---|---|

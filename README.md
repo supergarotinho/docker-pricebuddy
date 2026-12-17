@@ -116,3 +116,36 @@ unset {HTTP,HTTPS}_PROXY
 | Lojas Renner | `https://www.lojasrenner.com.br/p/batom-liquido-longa-duracao-maybelline-.../A-547288853-....br.lr` |
 | Shopee BR | `https://shopee.com.br/Mochila-com-Corda%C3%A3o-Leve-e-Grande-...-i.1512212414.20998319133` |
 | AliExpress BR | `https://pt.aliexpress.com/item/1005008187017898.html` |
+
+## Diagnostico de lojas
+
+**O proxy não funciona de dentro do meu ambiente (MiniMax)**. Não é falha do código: é a rede do meu sandbox, e a orientação está na seção 13 do guia (com um script pronto para destravar).
+
+## Por que o `ip-local:5050` não alcança a MiniMax
+
+Todo o tráfego de saída do meu sandbox é interceptado por um Envoy (sidecar de egress). Medi:
+
+| Teste | Resultado |
+|---|---|
+| `curl -x http://ip-local:5050 https://api.ipify.org` | `CONNECT ip-local:5050` → **404 Not Found** (`server: istio-envoy`) |
+| Socket cru na 5050, requisição absolute-form | **200 OK**, mas `server: istio-envoy`, `cf-ray: …-EWR` e IP de saída **47.253.152.120** (datacenter Alibaba US) — idêntico ao egress direto |
+| Portas aleatórias (`203.0.113.7:31337`, `8.8.8.8:9999`) | **503** do mesmo Envoy |
+
+Ou seja: o Envoy recusa `CONNECT` (sem túnel TLS) e executa as requisições **do IP de datacenter dele**. Configurar `proxy_url=http://ip-local:5050` no meu sandbox não mudaria nada. **Na sua instância o proxy funciona normalmente** — foi exatamente para lá que a opção `proxy_url` foi escrita.
+
+## Como me dar acesso (escolha um)
+
+**A. Colar o HTML** — da sua conexão residencial, `curl -sL "<url>" > pichau.html` e anexe o arquivo; eu acerto os seletores com o HTML real.
+
+**B. Rodar o diagnóstico** — `php diagnostico-precos.php "<url>"` e colar a saída (Schema.org, classes `price`/`stock`, trechos Pix/Boleto/vista).
+
+**C. Acesso contínuo (recomendado)** — o `fetch-through-proxy.py` abre um endpoint HTTP que busca a URL *através* do squid e devolve o corpo. O Envoy aceita HTTP puro em absolute-form, então o MiniMax passa a enxergar as páginas residenciais:
+
+```bash
+export PROXY_URL=http://127.0.0.1:3128
+export FETCH_TOKEN=$(openssl rand -hex 16)
+export PORT=8080
+python3 tools/fetch-through-proxy.py
+```
+
+Depois é só passar `http://local-ip:8080/fetch?token=…&url=…`.
