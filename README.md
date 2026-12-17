@@ -65,3 +65,23 @@ fnox provider test age
 - `git`
 - `mise` (as tools `fnox`, `shellcheck` e `bats` sao instaladas pelo `mise.toml`)
 - `fnox` com a identidade age configurada
+
+## Tarefas
+
+* Lojas testadas
+  * [Ok] Kabum
+
+| Loja | URL de teste |
+|---|---|
+| Mercado Livre | `https://produto.mercadolivre.com.br/MLB-4755564328-notebook-gamer-asus-rog-strix-g16-g614jir-n3054w-i9-rtx4070-_JM` |
+| KaBuM | `https://www.kabum.com.br/produto/938497/processador-amd-ryzen-7-5700-...` |
+| Netshoes | `https://www.netshoes.com.br/p/chuteira-campo-mizuno-morelia-classic-unissex-2FU-8377-114` |
+| Magazine Luiza | `https://www.magazineluiza.com.br/console-sony-playstation-5-slim-digital-825-gb-branco/p/cb167fbh9g/ga/gap5/` |
+| Pague Menos | `https://www.paguemenos.com.br/power-calcio-600mg-com-60-comprimidos/p/40979` |
+| Drogasil | `https://www.drogasil.com.br/dr-good-melatonina-0-21mg-60-unidades.html` |
+| Livestore Online | `https://www.livestoreonline.com.br/produtos/memoria-ram-corsair-vengeance-32gb-.../` |
+| Undo Store | `https://undostore.com/products/the-surfer-people-on-t` |
+| Alligator Shop | `https://www.alligatorshop.com.br/produtos` |
+| Smart Info Store | `https://www.smartinfostore.com.br/placa-de-video-leadertech-rx580-8gb-gddr5-256-bits-pv-lt-rx580-8g-d5` |
+| Gigantec | `https://www.gigantec.com.br/` |
+| Pichau | `https://www.pichau.com.br/computador-pichau-gamer-orpheus-...-45808` |
