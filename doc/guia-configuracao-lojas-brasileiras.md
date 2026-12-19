@@ -174,7 +174,7 @@ Opções aceitas por provider:
 | Opção | Provider | Para quê |
 |---|---|---|
 | `zip_code` | `mercadolivre`, `vtex`, `shopee`, `aliexpress` | Frete e checagem de entrega para o CEP |
-| `proxy_url` | todos os providers de API | Proxy HTTP por onde as requisições saem (ex.: `http://ip-local:5050`) |
+| `proxy_url` | todos os providers de API | Proxy HTTP por onde as requisições saem (ex.: `http://iplocal:3128`) |
 | `vtex_account` | `vtex` | Nome da conta VTEX (ex.: `drogariasp`) — contorna bloqueio do site |
 | `city` | `aliexpress` | Cidade do cálculo do frete (ex.: `Salvador`) |
 | `coupon` | `kabum` | Código do cupom a conferir |
@@ -191,7 +191,7 @@ providers que falam com a API da loja** (mercadolivre, vtex, kabum, shopify,
 shopee, aliexpress) aceitam um proxy:
 
 ```text
-proxy_url=http://ip-local:5050
+proxy_url=http://ip_local:3128
 ```
 
 - **Na loja** (Provider options): `proxy_url=...`
@@ -419,16 +419,16 @@ URLs de teste do preset:
 
 | # | Loja | Sintoma | Causa | Situação |
 |---|---|---|---|---|
-| 1 | Pichau | "out of stock" e preço a prazo (R$ 2.588,22) em vez do à vista (R$ 2.199,99) | O seletor do bloco "À Vista" (`[data-price-type="AvistaPrice"] .price`) não existe na página da Pichau; sem preço, a loja marca como esgotado. Do meu ambiente a loja responde **403 "Site em Manutenção - Pru Pru"** | **Pendente** — falta o HTML real (a página também está em manutenção para IP de datacenter). Use o `diagnostico-precos.php` na sua conexão |
-| 2 | Undo Store | "sem preço" (o preço é R$ 649,99) | O endpoint `.js` do Shopify respondeu **429** (rate limit) | ✅ **Corrigido** — o provider agora lê o Schema.org da página quando o `.js` falha |
-| 3 | Shopee | "sem preço" | A API devolve `error 90309999` (anti-bot) para IP de datacenter | ✅ **Corrigido** com o suporte a proxy (`proxy_url`) |
-| 4 | AliExpress | "sem preço" e o frete (R$ 47,70) não entrava no preço | A página responde com CAPTCHA (`x5secdata`) para IP de datacenter | ✅ **Corrigido** — proxy + frete somado ao preço |
-| 5 | AliExpress | "sem preço"; precisa BRL e envio para BR/BA/Salvador | idem | ✅ **Corrigido** — cookie de destino (BRL/BR/estado pela cidade) |
+| 1 | Pichau | "out of stock" e preço a prazo (R$ 2.588,22) em vez do à vista (R$ 2.199,99) | O seletor do bloco "À Vista" (`[data-price-type="AvistaPrice"] .price`) não existe na página da Pichau; sem preço, a loja marca como esgotado. **A Pichau responde com o desafio do Cloudflare ("Just a moment...") até para o IP residencial via curl** — só um browser passa | **Pendente** — falta a página renderizada. Rode o comando da seção 12.1 |
+| 2 | Undo Store | "sem preço" (o preço é R$ 649,99) | O endpoint `.js` do Shopify respondia **429** (rate limit) | ✅ **Corrigido e validado ao vivo**: "Nuven Vanilla Rainbow 2.1" a **R$ 649,99**, in_stock |
+| 3 | Shopee | "sem preço" | A API devolve `error 90309999` (anti-bot). **Testado pelo IP residencial (ip-local): a API continua recusando** (`/pdp/get_pc`, `/item/get` e `/recommended_items`). A página é CSR: o preço só existe depois do JavaScript | ⚠️ **Pendente** — falta a página renderizada (seção 12.1). O provider já está escrito contra a API real |
+| 4 | AliExpress | "sem preço" e o frete (R$ 47,70) não entrava no preço | A página é **CSR** (`window._d_c_.isCSR = true`): o `DCData` vem sem preço e sem frete, porque o browser busca isso depois. As APIs `/aeglodetailweb/api/...` testadas devolvem 404 | ⚠️ **Pendente** — falta a página renderizada (seção 12.1). O provider já soma preço + imposto + frete |
+| 5 | AliExpress | "sem preço"; precisa BRL e envio para BR/BA/Salvador | idem | ⚠️ **Pendente** — o cookie de destino (BRL/BR/estado pela cidade) e a soma de imposto já estão prontos; falta a página renderizada (seção 12.1) |
 | 6 | Netshoes | "sem preço" (deveria ser R$ 313,49 no Pix) | O número do fim da URL (`-162`) era usado como **productId** (trazia outro produto) e a API VTEX da conta `netshoes` responde **"This store is temporarily unavailable"** | ⚠️ **Parcial** — as chaves tipadas já estão corrigidas (sku ≠ productId) e há suporte a proxy, mas a conta VTEX `netshoes` está **em manutenção do lado da loja** (a resposta vem de qualquer IP, inclusive residencial) e o site responde 403 via Akamai para datacenter. Reexecutar o teste quando a loja voltar |
 | 7 | Pague Menos | Pegava outro produto (R$ 4,49 em vez de R$ 8,49) | O id estava na **query string** (`?skuId=54909`) e o provider ia por busca textual, que achava um sabonete parecido | ✅ **Corrigido e validado ao vivo**: agora pega "Sabonete em Barra Infantil Granado Bebê Camomila 90g" a **R$ 8,49**, in_stock |
-| 8 | Cia PC | "sem preço" | O site está atrás do **Azion** (`x-azion-edge-location: IAD`), que bloqueia IP de datacenter; a conta VTEX `ciapc` dá 404 (o nome da conta não é adivinhável) | ⚠️ **Parcial** — proxy e `vtex_account` prontos; sem o nome da conta, só funciona pelo proxy residencial (ou quando o Azion liberar o datacenter) |
-| 9 | Glacon | "out of stock" (deveria ser R$ 1.292,01 à vista) | O seletor do preço não batia na página; sem preço, a loja marca esgotado. Do meu ambiente a loja responde **403 do Cloudflare** | ⚠️ **Parcial** — o preço passou a vir do Schema.org; falta confirmar o valor à vista com o HTML real |
-| 10 | Aeroluz | Indisponível e sem preço (deveria pegar R$ 2.399,90 à vista) | O bloco do Pix (`.sh-pix-boleto`) não aparece no timing da renderização; do meu ambiente a loja responde **403 do Cloudflare** | **Pendente** — falta o HTML real (rode o `diagnostico-precos.php` ou o endpoint da seção 13) |
+| 8 | Cia PC | "sem preço" | **A loja não é VTEX: é da plataforma Tray** (a conta VTEX `ciapc` dá 404). O site está atrás do **Azion** (`x-azion-edge-location: IAD`), que bloqueia IP de datacenter | ✅ **Corrigido** — a loja passa a ser lida da página, com o navegador: preço no bloco **`preco-avista`** (R$ **1.296,75**, o à vista) e estoque no Schema.org da página |
+| 9 | Glacon | "out of stock" (deveria ser R$ 1.292,01 à vista) | O seletor do preço não batia na página; sem preço, a loja marca esgotado | ✅ **Corrigido e confirmado** — o Schema.org da página devolve `"price": "1292.01"` (o valor à vista) e `InStock` |
+| 10 | Aeroluz | Indisponível e sem preço (deveria pegar R$ 2.399,90 à vista) | O seletor era `.sh-pix-boleto`, que **não existe**: o bloco real é **`.pix-and-slip`** ("R$ 2.399,90 no pix ou boleto") | ✅ **Corrigido** — preço em `.product-section .price-wrapper .pix-and-slip span` e estoque na quantidade do botão de carrinho (`data-available-quantity`). O preço é guardado mesmo com o produto indisponível |
 
 ### Como obter o HTML que falta (Pichau, Glacon, Aeroluz)
 
@@ -446,6 +446,48 @@ Com essa saída dá para acertar o seletor exato.
 
 Se preferir não rodar nada localmente, a seção [13](#13-acesso-de-rede-a-partir-do-meu-ambiente-de-desenvolvimento) traz um endpoint que busca a página pelo seu proxy residencial e me devolve o HTML.
 
+### 12.1 O que falta agora: 4 páginas renderizadas
+
+O endpoint da opção C **funciona** (na porta 5050) e o IP de saída dele é o residencial,
+ip-local. Com ele eu já li o HTML real de Aeroluz, Cia PC, Glacon, Shopee, AliExpress e
+Undo Store — e foi assim que achei o bloco `pix-and-slip` da Aeroluz e o `preco-avista` da
+Cia PC.
+
+**As 4 páginas que faltam são as que só existem depois do JavaScript** (ou atrás do
+desafio do Cloudflare). Para eu fechar Pichau, Shopee, AliExpress e Netshoes, rode o
+comando novo `buddy:dump-page` na sua instância: ele usa o serviço de scrape da loja
+(com o container do navegador), então sai do seu IP residencial:
+
+```bash
+# 1) grava a página renderizada
+docker compose exec app php artisan buddy:dump-page \
+  "https://www.pichau.com.br/processador-amd-ryzen-9-5900xt-16-core-32-threads-3-3ghz-4-8ghz-turbo-cache-72mb-am4-100-100001581wof" \
+  --store=pichau --out=/tmp/pichau.html
+
+# 2) imprime só os elementos que têm preço ou estoque na class (é o que interessa)
+docker compose exec app php artisan buddy:dump-page \
+  "https://www.pichau.com.br/processador-amd-ryzen-9-5900xt-16-core-32-threads-3-3ghz-4-8ghz-turbo-cache-72mb-am4-100-100001581wof" \
+  --store=pichau --elements
+```
+
+Repita para as outras três:
+
+| Loja | URL | `--store=` |
+|---|---|---|
+| Shopee | `https://shopee.com.br/Mochila-com-Cordao-...-i.1512212414.20998319133` | `shopee-br` |
+| AliExpress | `https://pt.aliexpress.com/item/1005009898812795.html` | `aliexpress-br` |
+| Netshoes | `https://www.netshoes.com.br/p/camisa-bahia-iii-2627-sn-torcedor-puma-masculina-PI3-772K-162` | `netshoes-br` |
+
+Cole aqui a saída do `--elements` (é curta) ou o arquivo `/tmp/*.html`. Com isso eu fecho
+os 4 seletores restantes no mesmo dia.
+
+> O comando também aceita `--service=http` (requisição simples, sem navegador) e
+> `--options="wait-until=domcontentloaded\nsleep=5000"`.
+>
+> Ele é novo no commit `6e565a6`: **reconstrua a imagem** (passo 1 do guia) antes de rodar,
+> senão o artisan responde "command not found".
+
+---
 ### Tabela geral de problemas
 
 | Sintoma | Causa | Tratamento |
@@ -526,7 +568,7 @@ export PORT=8080
 python3 fetch-through-proxy.py
 ```
 
-Ele abre um endpoint HTTP que busca a URL pedida **através do proxy residencial**
+Ele abre um endpoint HTTP que busca a URL pedida **através do seu proxy residencial**
 e devolve o corpo. Eu alcanço ele por HTTP puro (absolute-form), que o Envoy do meu
 sandbox aceita — então passo a enxergar as páginas residenciais, e não só as de
 datacenter.
@@ -534,8 +576,18 @@ datacenter.
 Depois é só me passar o endpoint e o token:
 
 ```bash
-curl "http://ip-local:8080/fetch?token=SEU_TOKEN&url=https%3A%2F%2Fwww.pichau.com.br%2F..."
+curl "http://ip-local:5050/fetch?token=SEU_TOKEN&url=https%3A%2F%2Fwww.pichau.com.br%2F..."
 ```
+
+> **Já funcionando:** o endpoint na **porta 5050** respondeu (HTTP 200) e o IP de saída
+> dele é o residencial, `ip-local`. Com ele eu li o HTML real de Aeroluz, Cia PC,
+> Glacon, Shopee, AliExpress e Undo Store. A porta 8080 não responde (o Envoy dá
+> *connection timeout*); a 5050 responde. Se mudar de porta de novo, me avise.
+
+> **Segurança:** enquanto o script estiver no ar, qualquer pessoa que descubra
+> `IP:porta` e o token navega pelo seu proxy e expõe o seu IP residencial. Use um
+> token longo e aleatório, troque-o a cada sessão, restrinja a porta no firewall e
+> rode só enquanto a sessão estiver ativa.
 
 ### O que já está pronto na sua instância para usar o proxy
 
@@ -551,6 +603,8 @@ curl "http://ip-local:8080/fetch?token=SEU_TOKEN&url=https%3A%2F%2Fwww.pichau.co
 | Verificação | Resultado |
 |---|---|
 | Testes dos providers (novos) | **62 testes, 203 asserções** — ✅ passando (inclui Shopee, AliExpress, o preço à vista do VTEX, o id da query string e o proxy) |
+| Testes das lojas lidas da página | **5 testes** (Aeroluz e Cia PC) — ✅ passando, com o HTML real de cada loja como fixture |
+| Testes do comando `buddy:dump-page` | **5 testes** — ✅ passando |
 | Rodada 3 completa (providers + estoque + setup-stores + opções de serviço + instâncias) | **114 testes, 402 asserções** — ✅ passando |
 | Diagnóstico do proxy (rodada 3) | ⚠️ O proxy residencial **não é alcançável do sandbox**: todo o egress é interceptado por um Envoy que recusa `CONNECT` e executa as requisições a partir do IP de datacenter `47.253.152.120`. Detalhes e saídas na seção 13 |
 | Teste ao vivo do Pague Menos (problema 7) | ✅ `?skuId=54909` → "Sabonete em Barra Infantil Granado Bebê Camomila 90g" a **R$ 8,49**, in_stock, frete "Locker Ebox" 1 dia |
@@ -574,6 +628,7 @@ Commits publicados na branch `feat/brazilian-stores` do fork `supergarotinho/pri
 | `87c665e` | Correção do core: as regras de estoque com regex leem a página em UTF-8, para casar rótulos acentuados ("Últimas unidades", "Produto indisponível") |
 | `22da53b` | Correção de formatação da documentação em inglês |
 | `8669eb7` | Proxy nos providers de API, id da query string no VTEX, fallback da página no Shopify e destino BRL/Brasil na AliExpress |
+| `6e565a6` | Preço à vista da **Aeroluz** (bloco `pix-and-slip`) e da **Cia PC** (bloco `preco-avista`, que é Tray e não VTEX), estoque pela quantidade do botão de carrinho e o comando `buddy:dump-page` |
 
 > O `pun` (padrão de código / PHPStan nível 5) não pôde rodar no sandbox porque o
 > download do binário falhou. Vale rodar `vendor/bin/pun check` no CI antes do merge.
